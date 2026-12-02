@@ -1768,9 +1768,10 @@ function loadSettings() {
   const storeInfo = document.getElementById('settings-store-info');
   if (storeInfo && currentUser) {
     storeInfo.innerHTML = `
-      <strong>Shop Name:</strong> ${currentUser.shopName || 'N/A'}<br>
-      <strong>Owner:</strong> ${currentUser.ownerName || currentUser.username}<br>
-      <strong>Email:</strong> ${currentUser.email || 'N/A'}<br>
+      <strong>Shop Name:</strong> ${escapeHtml(currentUser.shopName || 'N/A')}<br>
+      <strong>Shop Code:</strong> <code>SF-${currentUser.shopId}</code><br>
+      <strong>Owner / Name:</strong> ${escapeHtml(currentUser.ownerName || currentUser.username)}<br>
+      <strong>Email:</strong> ${escapeHtml(currentUser.email || 'N/A')}<br>
       <strong>Role:</strong> ${currentUser.role === 'owner' ? 'Shop Owner (Full Access)' : 'Billing Counter Staff'}<br>
       <strong>Backend API:</strong> <code>${API_BASE}</code>
     `;

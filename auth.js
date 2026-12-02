@@ -411,12 +411,25 @@ document.addEventListener('DOMContentLoaded', () => {
   // -----------------------------------------------------------
   // LOGIN SUBMIT
   // -----------------------------------------------------------
+  const loginShopGroup = document.getElementById('login-shop-select-group');
+  const loginShopSelect = document.getElementById('login-shop-id');
+
+  document.getElementById('login-username').addEventListener('input', () => {
+    if (loginShopGroup && loginShopGroup.style.display !== 'none') {
+      loginShopGroup.style.display = 'none';
+      if (loginShopSelect) loginShopSelect.innerHTML = '';
+    }
+  });
+
   document.getElementById('form-login').addEventListener('submit', async (e) => {
     e.preventDefault();
     hideAlert();
 
     const username = document.getElementById('login-username').value.trim();
     const password = document.getElementById('login-password').value;
+    const selectedShopId = (loginShopGroup && loginShopGroup.style.display !== 'none' && loginShopSelect)
+      ? loginShopSelect.value
+      : undefined;
 
     if (!username || !password) {
       showAlert(i18n[currentLang].msgFillRequired, 'error');
@@ -438,7 +451,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const response = await fetch(`${API_BASE}/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password })
+        body: JSON.stringify({ username, password, shopId: selectedShopId })
       });
 
       clearTimeout(slowServerTimer);
@@ -447,6 +460,17 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!response.ok) {
         const errorMsg = (data && data.error) ? data.error : `HTTP Error ${response.status}: ${response.statusText}`;
         showAlert(errorMsg, 'error');
+        submitBtn.disabled = false;
+        applyLanguage(currentLang);
+        return;
+      }
+
+      if (data && data.requiresShopSelection && Array.isArray(data.shops)) {
+        if (loginShopSelect && loginShopGroup) {
+          loginShopSelect.innerHTML = data.shops.map(s => `<option value="${s.shopId}">${s.shopName} (Shop #${s.shopId})</option>`).join('');
+          loginShopGroup.style.display = 'block';
+        }
+        showAlert('Multiple shops have this staff username. Select your shop below and tap Sign In.', 'info');
         submitBtn.disabled = false;
         applyLanguage(currentLang);
         return;

@@ -61,7 +61,7 @@ try {
 
 // Initialize required tables if they don't exist
 function initDb() {
-  // 1. Users table (owners and staff)
+  // 1. Users table (owners and staff; staff usernames are unique per shop)
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -75,11 +75,50 @@ function initDb() {
       address TEXT,
       pincode TEXT,
       email TEXT,
-      username TEXT UNIQUE NOT NULL,
+      username TEXT NOT NULL,
       password TEXT NOT NULL,
       createdAt TEXT DEFAULT CURRENT_TIMESTAMP
     );
   `);
+
+  // Migrate legacy global UNIQUE(username) constraint if present so different shops can share staff IDs
+  const usersTableDef = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").get();
+  if (usersTableDef && /username\s+TEXT\s+UNIQUE/i.test(usersTableDef.sql)) {
+    db.pragma('foreign_keys = OFF');
+    const migrateUsers = db.transaction(() => {
+      db.exec(`
+        CREATE TABLE users_migrated (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          role TEXT NOT NULL CHECK(role IN ('owner', 'staff')),
+          ownerId INTEGER,
+          shopName TEXT,
+          ownerName TEXT,
+          shopType TEXT,
+          ownerPhone TEXT,
+          phone TEXT,
+          address TEXT,
+          pincode TEXT,
+          email TEXT,
+          username TEXT NOT NULL,
+          password TEXT NOT NULL,
+          createdAt TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+        INSERT INTO users_migrated (
+          id, role, ownerId, shopName, ownerName, shopType,
+          ownerPhone, phone, address, pincode, email, username, password, createdAt
+        )
+        SELECT
+          id, role, ownerId, shopName, ownerName, shopType,
+          ownerPhone, phone, address, pincode, email, username, password, createdAt
+        FROM users;
+        DROP TABLE users;
+        ALTER TABLE users_migrated RENAME TO users;
+      `);
+    });
+    migrateUsers();
+    db.pragma('foreign_keys = ON');
+    console.log('Migrated users table to support per-shop staff usernames.');
+  }
 
   // 2. Products table
   db.exec(`
@@ -123,12 +162,14 @@ function initDb() {
     );
   `);
 
-  // Create indexes for high performance queries
+  // Create indexes for high performance queries and per-shop uniqueness
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_products_shop ON products(shopId);
     CREATE INDEX IF NOT EXISTS idx_customers_shop ON customers(shopId);
     CREATE INDEX IF NOT EXISTS idx_sales_shop ON sales(shopId);
     CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_owner_username_unique ON users(LOWER(username)) WHERE role = 'owner';
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_staff_shop_username_unique ON users(ownerId, LOWER(username)) WHERE role = 'staff';
   `);
 
   console.log('StockFlow database ready at:', dbPath);

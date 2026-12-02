@@ -240,8 +240,8 @@ app.post('/api/register', (req, res) => {
     if (!password || password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
     if (!email || !email.includes('@')) return res.status(400).json({ error: 'Valid email is required' });
 
-    // Check if username or email already exists
-    const existingUsername = db.prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(?)').get(username.trim());
+    // Check if owner username or email already exists
+    const existingUsername = db.prepare("SELECT id FROM users WHERE role = 'owner' AND LOWER(username) = LOWER(?)").get(username.trim());
     if (existingUsername) {
       return res.status(400).json({ error: 'Username is already taken. Please choose another.' });
     }
@@ -286,10 +286,10 @@ app.post('/api/register', (req, res) => {
   }
 });
 
-// Login endpoint (accepts username or email)
+// Login endpoint (accepts username or email, and optional shopId when multiple shops share a staff username)
 app.post('/api/login', (req, res) => {
   try {
-    const { username, password } = req.body;
+    const { username, password, shopId: requestedShopIdRaw } = req.body;
     const clientIp = req.ip || req.connection.remoteAddress || '127.0.0.1';
 
     if (!username || !password) {
@@ -305,33 +305,61 @@ app.post('/api/login', (req, res) => {
       });
     }
 
-    // Look up matching users by username or email (handles legacy duplicate emails safely)
+    // Look up matching users by username or email
     const cleanIdentifier = String(username).trim();
-    const candidates = db.prepare(`
+    let candidates = db.prepare(`
       SELECT * FROM users WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)
     `).all(cleanIdentifier, cleanIdentifier);
 
-    const user = candidates.find(u => bcrypt.compareSync(password, u.password));
+    if (requestedShopIdRaw !== undefined && requestedShopIdRaw !== null && String(requestedShopIdRaw).trim() !== '') {
+      const parsedShopId = parseInt(String(requestedShopIdRaw).replace(/^SF-/i, ''), 10);
+      if (!isNaN(parsedShopId)) {
+        candidates = candidates.filter(u => (u.role === 'owner' ? u.id : u.ownerId) === parsedShopId);
+      }
+    }
 
-    if (!user) {
+    const passwordMatches = candidates.filter(u => bcrypt.compareSync(password, u.password));
+
+    // Resolve active shop details for each matching account
+    const activeMatches = [];
+    for (const u of passwordMatches) {
+      let resolvedShopId = u.id;
+      let resolvedShopName = u.shopName;
+      if (u.role === 'staff') {
+        resolvedShopId = u.ownerId;
+        const owner = db.prepare('SELECT id, shopName FROM users WHERE id = ?').get(u.ownerId);
+        if (!owner) continue;
+        resolvedShopName = owner.shopName;
+      }
+      activeMatches.push({
+        user: u,
+        shopId: resolvedShopId,
+        shopName: resolvedShopName || 'My Store'
+      });
+    }
+
+    if (activeMatches.length === 0) {
       recordFailedLogin(rateKey);
       return res.status(401).json({ error: 'Invalid username/email or password' });
     }
 
+    // If multiple shops share the same staff username AND password, ask user to pick their shop
+    if (activeMatches.length > 1) {
+      return res.json({
+        ok: false,
+        requiresShopSelection: true,
+        shops: activeMatches.map(m => ({
+          shopId: m.shopId,
+          shopName: m.shopName,
+          role: m.user.role
+        }))
+      });
+    }
+
+    const { user, shopId, shopName } = activeMatches[0];
+
     // Reset rate limiter on success
     clearRateLimit(rateKey);
-
-    // Resolve shop details
-    let shopId = user.id;
-    let shopName = user.shopName;
-    if (user.role === 'staff') {
-      shopId = user.ownerId;
-      const owner = db.prepare('SELECT id, shopName FROM users WHERE id = ?').get(user.ownerId);
-      if (!owner) {
-        return res.status(401).json({ error: 'Shop owner account is no longer active' });
-      }
-      shopName = owner.shopName;
-    }
 
     // Generate 7-day token signed with HMAC-SHA256
     const payload = {
@@ -660,10 +688,14 @@ app.post('/api/staff', requireAuth, requireOwner, (req, res) => {
     if (!username || username.trim().length < 3) return res.status(400).json({ error: 'Username must be at least 3 characters' });
     if (!password || password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
 
-    // Check uniqueness
-    const existing = db.prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(?)').get(username.trim());
-    if (existing) {
-      return res.status(400).json({ error: 'Username already in use' });
+    // Check uniqueness within this shop only (different shops may use the same staff username)
+    const ownerConflict = db.prepare('SELECT id FROM users WHERE id = ? AND LOWER(username) = LOWER(?)').get(req.user.id, username.trim());
+    if (ownerConflict) {
+      return res.status(400).json({ error: 'This username belongs to your shop owner account' });
+    }
+    const existingInShop = db.prepare("SELECT id FROM users WHERE role = 'staff' AND ownerId = ? AND LOWER(username) = LOWER(?)").get(req.user.id, username.trim());
+    if (existingInShop) {
+      return res.status(400).json({ error: 'You already have a staff member with this username in your shop' });
     }
 
     const salt = bcrypt.genSaltSync(10);
