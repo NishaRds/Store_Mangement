@@ -431,17 +431,6 @@ body {
   box-shadow: 0 4px 12px rgba(40, 81, 63, 0.25);
 }
 
-.botanical-cutout,
-.botanical-rating-pill {
-  display: none;
-}
-
-.gold-stars {
-  color: #F2C94C;
-  letter-spacing: 0.08em;
-  font-size: 0.78rem;
-}
-
 /* Two-column layout */
 .grid-2 {
   display: grid;
@@ -1373,34 +1362,6 @@ body {
 
 [data-theme="dark"] .greeting-banner {
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.07), rgba(45, 90, 64, 0.25));
-  overflow: visible;
-  padding-right: 11.5rem;
-}
-
-[data-theme="dark"] .greeting-botanical {
-  display: block;
-  position: absolute;
-  right: 1.25rem;
-  top: -26px;
-  width: 145px;
-  height: auto;
-  pointer-events: none;
-  filter: drop-shadow(0 16px 26px rgba(0, 0, 0, 0.55));
-}
-
-[data-theme="dark"] .botanical-rating-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  margin-bottom: 0.55rem;
-  padding: 0.24rem 0.72rem;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: #B8C4BC;
-  letter-spacing: 0.02em;
 }
 
 /* Thin White Outlined Buttons & Gold Accents */
@@ -1512,19 +1473,6 @@ body {
 }
 
 @media (max-width: 768px) {
-  [data-theme="dark"] .greeting-banner {
-    padding-right: 1rem;
-    padding-top: 1.25rem;
-    margin-top: 0.75rem;
-  }
-  [data-theme="dark"] .greeting-botanical {
-    width: 84px;
-    top: -22px;
-    right: 0.5rem;
-  }
-  [data-theme="dark"] .greeting-copy {
-    padding-right: 4.5rem;
-  }
   [data-theme="dark"] .mobile-cards-table tbody tr {
     background: rgba(255, 255, 255, 0.05);
     backdrop-filter: blur(16px);
