@@ -113,16 +113,21 @@
              ======================================================== -->
         <section id="view-dashboard" class="view-section active">
           <!-- Greeting banner with Quick Create Bill Action -->
-          <div class="card-box" style="background: linear-gradient(135deg, var(--card-bg), var(--primary-green-light)); margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
-            <div>
-              <h2 style="font-size: 1.35rem; color: var(--primary-green); margin-bottom: 0.35rem;" id="dashboard-greeting">
+          <div class="card-box greeting-banner">
+            <img src="botanical-plant.png" alt="" class="botanical-cutout greeting-botanical" aria-hidden="true">
+            <div class="greeting-copy">
+              <div class="botanical-rating-pill" aria-hidden="true">
+                <span class="gold-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</span>
+                <span>Botanical Store Suite</span>
+              </div>
+              <h2 class="greeting-title" id="dashboard-greeting">
                 Welcome back!
               </h2>
-              <p style="color: var(--text-muted); font-size: 0.88rem;">
+              <p class="greeting-subtitle">
                 Overview of daily sales, weekly trends, inventory alerts, and pending customer credits.
               </p>
             </div>
-            <button class="btn btn-primary" onclick="navigateToView('billing')" style="padding: 0.75rem 1.4rem; font-size: 0.92rem; font-weight: 700; box-shadow: 0 4px 12px rgba(40, 81, 63, 0.25);">
+            <button class="btn btn-primary greeting-cta" onclick="navigateToView('billing')">
               Create Bill
             </button>
           </div>

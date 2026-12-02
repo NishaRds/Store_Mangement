@@ -498,14 +498,14 @@ function renderWeeklySalesChart(dayBuckets) {
     <!-- Trend Line Area Gradient Fill -->
     <defs>
       <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#28513f" stop-opacity="0.25" />
-        <stop offset="100%" stop-color="#28513f" stop-opacity="0.0" />
+        <stop offset="0%" stop-color="var(--chart-accent, #28513f)" stop-opacity="0.32" />
+        <stop offset="100%" stop-color="var(--chart-accent, #28513f)" stop-opacity="0.0" />
       </linearGradient>
     </defs>
     <polygon points="${paddingLeft},${paddingTop + chartH} ${polylinePoints} ${width - paddingRight},${paddingTop + chartH}" fill="url(#chartGradient)" />
 
     <!-- Polyline -->
-    <polyline fill="none" stroke="#28513f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${polylinePoints}" />
+    <polyline fill="none" stroke="var(--chart-accent, #28513f)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${polylinePoints}" />
   `;
 
   // Draw dots and day labels
@@ -515,8 +515,8 @@ function renderWeeklySalesChart(dayBuckets) {
       <text x="${p.x}" y="${height - 12}" fill="var(--text-main)" font-size="11" font-weight="600" text-anchor="middle">${p.label}</text>
 
       <!-- Value Dot -->
-      <circle cx="${p.x}" cy="${p.y}" r="5" fill="#fffefa" stroke="#28513f" stroke-width="3" />
-      <text x="${p.x}" y="${p.y - 10}" fill="#28513f" font-size="11" font-weight="700" text-anchor="middle">${p.units}</text>
+      <circle cx="${p.x}" cy="${p.y}" r="5" fill="var(--chart-dot-bg, #fffefa)" stroke="var(--chart-accent, #28513f)" stroke-width="3" />
+      <text x="${p.x}" y="${p.y - 10}" fill="var(--chart-label, #28513f)" font-size="11" font-weight="700" text-anchor="middle">${p.units}</text>
     `;
   });
 
@@ -1759,7 +1759,8 @@ function loadSettings() {
   if (fontSelect) fontSelect.value = fontSize;
 
   // Font Style
-  const fontFamily = localStorage.getItem('stockflow_font_family') || "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif";
+  const savedFont = localStorage.getItem('stockflow_font_family');
+  const fontFamily = savedFont || (theme === 'dark' ? "'Inter', 'Poppins', sans-serif" : "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif");
   document.documentElement.style.setProperty('--font-base', fontFamily);
   const familySelect = document.getElementById('setting-font-family');
   if (familySelect) familySelect.value = fontFamily;

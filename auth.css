@@ -1,5 +1,5 @@
 /* auth.css - StockFlow Authentication & Login Styling */
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap');
 
 :root {
   --primary-green: #28513f;
@@ -21,18 +21,28 @@
 }
 
 [data-theme="dark"] {
-  --primary-green: #3a6b54;
-  --primary-green-hover: #488367;
-  --bg-cream: #111B17;
-  --card-bg: #1B2922;
-  --text-main: #e8ebe9;
-  --text-muted: #9aa39d;
-  --border-color: #273b32;
-  --accent-orange: #d18d4f;
-  --accent-red: #d95e50;
-  --focus-ring: rgba(58, 107, 84, 0.35);
-  --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.2);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --primary-green: #2d5a40;
+  --primary-green-hover: #3a7352;
+  --bg-cream: #141E15;
+  --card-bg: rgba(255, 255, 255, 0.05);
+  --text-main: #FFFFFF;
+  --text-muted: #B8C4BC;
+  --border-color: rgba(220, 240, 224, 0.16);
+  --accent-orange: #F2C94C;
+  --accent-red: #f07b6e;
+  --focus-ring: rgba(242, 201, 76, 0.25);
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 20px 48px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --font-family: 'Inter', 'Poppins', sans-serif;
+}
+
+[data-theme="dark"] body {
+  background:
+    radial-gradient(circle at 15% 20%, rgba(72, 138, 96, 0.22) 0%, transparent 45%),
+    radial-gradient(circle at 85% 80%, rgba(242, 201, 76, 0.08) 0%, transparent 40%),
+    linear-gradient(145deg, #141E15 0%, #172318 55%, #1B261C 100%);
+  background-attachment: fixed;
+  color: #B8C4BC;
 }
 
 * {
@@ -151,7 +161,111 @@ body {
 }
 
 [data-theme="dark"] .brand-title {
-  color: #64b38d;
+  color: #FFFFFF;
+}
+
+/* Botanical Dark Mode Cutout & Warm Gold Accents */
+.botanical-cutout,
+.botanical-rating-pill {
+  display: none;
+}
+
+[data-theme="dark"] .auth-container {
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(220, 240, 224, 0.16);
+  border-radius: 24px;
+  overflow: visible;
+  margin-top: 1.5rem;
+}
+
+[data-theme="dark"] .auth-botanical {
+  display: block;
+  position: absolute;
+  top: -54px;
+  right: -28px;
+  width: 132px;
+  height: auto;
+  pointer-events: none;
+  filter: drop-shadow(0 16px 24px rgba(0, 0, 0, 0.55));
+  z-index: 3;
+}
+
+[data-theme="dark"] .botanical-rating-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.65rem;
+  padding: 0.28rem 0.75rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #B8C4BC;
+  letter-spacing: 0.02em;
+}
+
+.gold-stars {
+  color: #F2C94C;
+  letter-spacing: 0.08em;
+  font-size: 0.78rem;
+}
+
+[data-theme="dark"] .lang-select-wrapper {
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .lang-select,
+[data-theme="dark"] .form-label {
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .lang-select option,
+[data-theme="dark"] select.form-input option {
+  background-color: #19251A;
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .form-input {
+  background: rgba(20, 30, 21, 0.55);
+  border: 1px solid rgba(220, 240, 224, 0.18);
+  color: #FFFFFF;
+  border-radius: 12px;
+}
+
+[data-theme="dark"] .form-input::placeholder {
+  color: rgba(184, 196, 188, 0.65);
+}
+
+[data-theme="dark"] .btn-primary {
+  background: transparent;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  color: #FFFFFF;
+  border-radius: 999px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+
+[data-theme="dark"] .btn-primary:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: #FFFFFF;
+}
+
+[data-theme="dark"] .btn-secondary {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #B8C4BC;
+  border-radius: 999px;
+}
+
+[data-theme="dark"] .auth-link,
+[data-theme="dark"] .eye-btn {
+  color: #F2C94C;
 }
 
 .brand-subtitle {
@@ -489,6 +603,15 @@ body {
   .auth-container {
     padding: 1.5rem 1.15rem;
     border-radius: 14px;
+  }
+  [data-theme="dark"] .auth-container {
+    border-radius: 22px;
+    margin-top: 1.25rem;
+  }
+  [data-theme="dark"] .auth-botanical {
+    width: 92px;
+    top: -36px;
+    right: -10px;
   }
   .brand-header {
     margin-bottom: 1.35rem;
