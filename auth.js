@@ -259,14 +259,6 @@ function applyTheme(theme) {
   }
 }
 
-function applyFontFamily(font) {
-  if (!font) font = "'Plus Jakarta Sans', sans-serif";
-  localStorage.setItem('stockflow_font_family', font);
-  document.documentElement.style.setProperty('--font-family', font);
-  const fontSelect = document.getElementById('login-font-select');
-  if (fontSelect) fontSelect.value = font;
-}
-
 // -------------------------------------------------------------
 // Alert Helper Function (No Emojis)
 // -------------------------------------------------------------
@@ -336,11 +328,23 @@ document.addEventListener('DOMContentLoaded', () => {
   applyLanguage(currentLang);
   applyTheme(currentTheme);
 
-  // If user is already logged in, redirect to dashboard
+  // If user already has a token, verify it before redirecting to dashboard
   const existingToken = localStorage.getItem('stockflow_token');
   if (existingToken) {
-    window.location.href = 'dashboard.html';
-    return;
+    fetch(`${API_BASE}/me`, {
+      headers: { 'Authorization': `Bearer ${existingToken}` }
+    })
+      .then(res => {
+        if (res.ok) {
+          window.location.href = 'dashboard.html';
+        } else if (res.status === 401) {
+          localStorage.removeItem('stockflow_token');
+          localStorage.removeItem('stockflow_user');
+        }
+      })
+      .catch(() => {
+        // Ignore network errors on background check so user can still sign in manually
+      });
   }
 
   // Language selector
@@ -420,8 +424,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const submitBtn = document.getElementById('btn-login-submit');
+    const submitLabel = submitBtn.querySelector('span');
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Authenticating...';
+    if (submitLabel) submitLabel.textContent = 'Signing in...';
+
+    const slowServerTimer = setTimeout(() => {
+      if (submitBtn.disabled && submitLabel) {
+        submitLabel.textContent = 'Waking up server...';
+      }
+    }, 3500);
 
     try {
       const response = await fetch(`${API_BASE}/login`, {
@@ -430,6 +441,7 @@ document.addEventListener('DOMContentLoaded', () => {
         body: JSON.stringify({ username, password })
       });
 
+      clearTimeout(slowServerTimer);
       const data = await response.json().catch(() => null);
 
       if (!response.ok) {
@@ -447,6 +459,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // Redirect to dashboard
       window.location.href = 'dashboard.html';
     } catch (err) {
+      clearTimeout(slowServerTimer);
       // Real network / connection error
       showAlert(`${i18n[currentLang].msgServerUnreachable}${API_BASE}. (${err.message})`, 'error');
       submitBtn.disabled = false;
@@ -519,9 +532,11 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      // Successful registration: go back to login page with success notification
+      // Successful registration: go back to login page with pre-filled username
       showView('view-login');
       showAlert(i18n[currentLang].msgRegSuccess, 'success');
+      document.getElementById('login-username').value = username;
+      document.getElementById('login-password').value = '';
       document.getElementById('form-register').reset();
       submitBtn.disabled = false;
     } catch (err) {

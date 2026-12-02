@@ -9,6 +9,17 @@ const db = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+app.set('trust proxy', 1);
+
+// Auto-seed demo accounts & sample data when database has no users (e.g., fresh deploy)
+try {
+  const userCountRow = db.prepare('SELECT COUNT(*) AS cnt FROM users').get();
+  if (!userCountRow || userCountRow.cnt === 0) {
+    require('./seed');
+  }
+} catch (seedErr) {
+  console.error('Auto-seed check failed:', seedErr.message);
+}
 
 // Resolve or generate a persistent JWT Secret using Node crypto
 let JWT_SECRET = process.env.JWT_SECRET;
@@ -159,20 +170,39 @@ function requireOwner(req, res, next) {
   next();
 }
 
-// Helper validation functions
+// Helper validation & normalization functions
+function normalizeDateString(str) {
+  if (!str) return '';
+  const trimmed = String(str).trim();
+  if (!trimmed) return '';
+  // dd-mm-yyyy or dd/mm/yyyy
+  let match = trimmed.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/);
+  if (match) {
+    const day = parseInt(match[1], 10);
+    const month = parseInt(match[2], 10);
+    const year = parseInt(match[3], 10);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31 && year >= 2000 && year <= 2100) {
+      return `${String(day).padStart(2, '0')}-${String(month).padStart(2, '0')}-${year}`;
+    }
+    return null;
+  }
+  // yyyy-mm-dd or yyyy/mm/dd
+  match = trimmed.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/);
+  if (match) {
+    const year = parseInt(match[1], 10);
+    const month = parseInt(match[2], 10);
+    const day = parseInt(match[3], 10);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31 && year >= 2000 && year <= 2100) {
+      return `${String(day).padStart(2, '0')}-${String(month).padStart(2, '0')}-${year}`;
+    }
+    return null;
+  }
+  return null;
+}
+
 function isValidDateString(str) {
   if (!str) return true; // Optional
-  // dd-mm-yyyy format check
-  const regex = /^(\d{2})-(\d{2})-(\d{4})$/;
-  const match = str.match(regex);
-  if (!match) return false;
-  const day = parseInt(match[1], 10);
-  const month = parseInt(match[2], 10);
-  const year = parseInt(match[3], 10);
-  if (month < 1 || month > 12) return false;
-  if (day < 1 || day > 31) return false;
-  if (year < 2000 || year > 2100) return false;
-  return true;
+  return normalizeDateString(str) !== null;
 }
 
 // -------------------------------------------------------------
@@ -210,10 +240,14 @@ app.post('/api/register', (req, res) => {
     if (!password || password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
     if (!email || !email.includes('@')) return res.status(400).json({ error: 'Valid email is required' });
 
-    // Check if username already exists
-    const existing = db.prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(?)').get(username.trim());
-    if (existing) {
+    // Check if username or email already exists
+    const existingUsername = db.prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(?)').get(username.trim());
+    if (existingUsername) {
       return res.status(400).json({ error: 'Username is already taken. Please choose another.' });
+    }
+    const existingEmail = db.prepare('SELECT id FROM users WHERE LOWER(email) = LOWER(?)').get(email.trim().toLowerCase());
+    if (existingEmail) {
+      return res.status(400).json({ error: 'An account with this email already exists. Please log in or reset your password.' });
     }
 
     // Hash password with bcryptjs
@@ -271,12 +305,15 @@ app.post('/api/login', (req, res) => {
       });
     }
 
-    // Look up user by username or email
-    const user = db.prepare(`
+    // Look up matching users by username or email (handles legacy duplicate emails safely)
+    const cleanIdentifier = String(username).trim();
+    const candidates = db.prepare(`
       SELECT * FROM users WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)
-    `).get(username.trim(), username.trim());
+    `).all(cleanIdentifier, cleanIdentifier);
 
-    if (!user || !bcrypt.compareSync(password, user.password)) {
+    const user = candidates.find(u => bcrypt.compareSync(password, u.password));
+
+    if (!user) {
       recordFailedLogin(rateKey);
       return res.status(401).json({ error: 'Invalid username/email or password' });
     }
@@ -289,8 +326,11 @@ app.post('/api/login', (req, res) => {
     let shopName = user.shopName;
     if (user.role === 'staff') {
       shopId = user.ownerId;
-      const owner = db.prepare('SELECT shopName FROM users WHERE id = ?').get(user.ownerId);
-      if (owner) shopName = owner.shopName;
+      const owner = db.prepare('SELECT id, shopName FROM users WHERE id = ?').get(user.ownerId);
+      if (!owner) {
+        return res.status(401).json({ error: 'Shop owner account is no longer active' });
+      }
+      shopName = owner.shopName;
     }
 
     // Generate 7-day token signed with HMAC-SHA256
@@ -354,6 +394,11 @@ app.post('/api/reset-password', (req, res) => {
 // Authenticated Endpoints
 // -------------------------------------------------------------
 
+// Session verification endpoint
+app.get('/api/me', requireAuth, (req, res) => {
+  res.json({ ok: true, user: req.user });
+});
+
 // Products: Get list for a shop
 app.get('/api/products/:shopId', requireAuth, requireShopAccess, (req, res) => {
   try {
@@ -372,7 +417,7 @@ app.put('/api/products-sync/:shopId', requireAuth, requireShopAccess, (req, res)
       return res.status(400).json({ error: 'Payload must include products array' });
     }
 
-    // Role check: Staff can only open billing (reduce stock), not add/delete products or alter prices
+    // Role check: Staff can only open billing / restock / CSV import, not delete products or alter prices
     if (req.user.role === 'staff') {
       const existingProducts = db.prepare('SELECT * FROM products WHERE shopId = ?').all(req.user.shopId);
       const existingMap = new Map(existingProducts.map(p => [p.id, p]));
@@ -380,8 +425,8 @@ app.put('/api/products-sync/:shopId', requireAuth, requireShopAccess, (req, res)
       // Ensure staff doesn't remove products or alter prices/names
       for (const p of products) {
         const exist = existingMap.get(p.id);
-               if (!exist) continue; // staff may add new products (CSV import)
-        if (exist.price !== p.price || exist.name !== p.name) {
+        if (!exist) continue; // staff may add new products (CSV import)
+        if (Math.abs(Number(exist.price) - Number(p.price)) > 0.001 || exist.name !== p.name) {
           return res.status(403).json({ error: 'Staff is not permitted to modify product prices or details' });
         }
       }
@@ -390,23 +435,29 @@ app.put('/api/products-sync/:shopId', requireAuth, requireShopAccess, (req, res)
       }
     }
 
-    // Validate all products
+    // Validate and normalize all products
     for (const p of products) {
       if (!p.name || typeof p.name !== 'string' || !p.name.trim()) {
         return res.status(400).json({ error: 'Every product must have a valid name' });
       }
-      if (typeof p.price !== 'number' || p.price < 0 || isNaN(p.price)) {
+      const priceNum = Number(p.price);
+      if (isNaN(priceNum) || priceNum < 0) {
         return res.status(400).json({ error: `Invalid price for product "${p.name}". Must be >= 0` });
       }
-      if (!Number.isInteger(p.qty) || p.qty < 0) {
+      const qtyNum = Number(p.qty);
+      if (!Number.isInteger(qtyNum) || qtyNum < 0) {
         return res.status(400).json({ error: `Quantity for "${p.name}" must be a whole non-negative number` });
       }
-      const lowLimit = p.lowLimit !== undefined ? p.lowLimit : 5;
+      const lowLimit = p.lowLimit !== undefined ? Number(p.lowLimit) : 5;
       if (!Number.isInteger(lowLimit) || lowLimit < 0) {
         return res.status(400).json({ error: `Low-stock limit for "${p.name}" must be a whole non-negative number` });
       }
-      if (p.expiry && !isValidDateString(p.expiry)) {
-        return res.status(400).json({ error: `Expiry date for "${p.name}" must be typed as dd-mm-yyyy` });
+      if (p.expiry) {
+        const norm = normalizeDateString(p.expiry);
+        if (!norm) {
+          return res.status(400).json({ error: `Expiry date for "${p.name}" must be dd-mm-yyyy or yyyy-mm-dd` });
+        }
+        p.expiry = norm;
       }
     }
 

@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>StockFlow Dashboard - Kirana & Store Management</title>
+  <link rel="icon" type="image/jpeg" href="logo.jpg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
@@ -18,7 +19,9 @@
     <!-- Left Sidebar -->
     <aside class="sidebar" id="app-sidebar">
       <div class="sidebar-header">
-        <div class="sidebar-logo">SF</div>
+        <div class="sidebar-logo">
+          <img src="logo.jpg" alt="StockFlow Logo" class="sidebar-logo-img">
+        </div>
         <div class="sidebar-brand">
           <h2>StockFlow</h2>
           <p id="sidebar-shop-type">Store Management</p>
@@ -27,12 +30,7 @@
 
       <!-- Navigation links without emojis -->
       <ul class="sidebar-menu">
-        <li class="menu-item">
-          <a class="menu-link" data-view="dashboard" id="nav-home" onclick="navigateToView('dashboard')">
-            <span>Home</span>
-          </a>
-        </li>
-        <li class="menu-item">
+        <li class="menu-item owner-only">
           <a class="menu-link active" data-view="dashboard" id="nav-dashboard">
             <span>Dashboard</span>
           </a>
@@ -42,7 +40,7 @@
             <span>Billing (POS)</span>
           </a>
         </li>
-        <li class="menu-item ">
+        <li class="menu-item">
           <a class="menu-link" data-view="inventory" id="nav-inventory">
             <span>Inventory</span>
           </a>
@@ -84,18 +82,22 @@
       </div>
     </aside>
 
+    <!-- Mobile Sidebar Backdrop -->
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
     <!-- Main Content Area -->
     <div class="main-wrapper">
       
       <!-- Sticky Topbar -->
       <header class="topbar">
         <div class="topbar-left">
-          <button class="menu-toggle-btn" id="sidebar-toggle" aria-label="Toggle menu">Menu</button>
+          <button class="menu-toggle-btn" id="sidebar-toggle" aria-label="Toggle menu">&#9776;</button>
+          <img src="logo.jpg" alt="StockFlow" class="topbar-mobile-logo">
           <h1 class="page-title" id="page-heading">Dashboard</h1>
         </div>
 
         <div class="topbar-right">
-          <button class="btn btn-sm btn-primary" onclick="navigateToView('billing')" id="topbar-create-bill" style="font-weight: 700;">Create Bill</button>
+          <button class="btn btn-sm btn-primary" onclick="navigateToView('billing')" id="topbar-create-bill" style="font-weight: 700;">+ Bill</button>
           <div class="shop-badge">
             <span id="header-shop-name">My Store</span>
           </div>
@@ -277,7 +279,7 @@
         </section>
 
         <!-- ========================================================
-             2. INVENTORY VIEW (Owner Only)
+             2. INVENTORY VIEW (Owner & Staff)
              ======================================================== -->
         <section id="view-inventory" class="view-section">
           <div class="card-box">
@@ -285,15 +287,24 @@
               <div>
                 <h2 class="card-box-title">Product Inventory</h2>
                 <p style="font-size: 0.82rem; color: var(--text-muted);">
-                  Manage store products, stock levels, categories, and expiry dates.
+                  Manage store products, stock levels, CSV import/export, and expiry dates.
                 </p>
               </div>
-              <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
-                <button class="btn btn-primary" id="btn-add-product">
-                  Add Product
+              <div class="inventory-actions-bar">
+                <button class="btn btn-primary owner-only" id="btn-add-product">
+                  + Add Product
                 </button>
                 <button class="btn btn-orange" id="btn-import-csv">
                   Import CSV
+                </button>
+                <button class="btn btn-outline" id="btn-export-inventory-csv">
+                  Export CSV
+                </button>
+                <button class="btn btn-danger owner-only" id="btn-delete-selected" disabled>
+                  Delete Selected (0)
+                </button>
+                <button class="btn btn-danger owner-only" id="btn-delete-all">
+                  Delete All
                 </button>
                 <input type="file" id="csv-file-input" accept=".csv" style="display: none;">
               </div>
@@ -315,9 +326,12 @@
 
             <!-- Inventory Table -->
             <div class="table-responsive">
-              <table class="data-table">
+              <table class="data-table mobile-cards-table" id="inventory-data-table">
                 <thead>
                   <tr>
+                    <th class="owner-only col-select" style="width: 40px;">
+                      <input type="checkbox" id="inventory-select-all" aria-label="Select all visible products">
+                    </th>
                     <th>Product Name</th>
                     <th>Category</th>
                     <th>Price (₹)</th>
@@ -363,7 +377,7 @@
             </div>
 
             <!-- Right: Bill Cart & Checkout Panel -->
-            <div class="cart-panel">
+            <div class="cart-panel" id="cart-panel-anchor">
               <h3 style="font-size: 1.15rem; font-weight: 700; color: var(--primary-green); margin-bottom: 0.8rem;">
                 Current Invoice
               </h3>
@@ -460,7 +474,7 @@
 
             <!-- Customers Table -->
             <div class="table-responsive">
-              <table class="data-table">
+              <table class="data-table mobile-cards-table">
                 <thead>
                   <tr>
                     <th>Customer Name</th>
@@ -510,7 +524,7 @@
 
             <!-- Sales Records Table -->
             <div class="table-responsive">
-              <table class="data-table">
+              <table class="data-table mobile-cards-table">
                 <thead>
                   <tr>
                     <th>Bill ID</th>
@@ -550,7 +564,7 @@
             </div>
 
             <div class="table-responsive">
-              <table class="data-table">
+              <table class="data-table mobile-cards-table">
                 <thead>
                   <tr>
                     <th>Staff Name</th>
@@ -648,7 +662,7 @@
           <label style="font-size: 0.85rem; font-weight: 600; display: block; margin-bottom: 0.35rem;">Product Name *</label>
           <input type="text" id="prod-name" class="search-input" style="width: 100%;" required placeholder="e.g. Tata Salt 1kg">
         </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1rem;">
+        <div class="form-grid-2">
           <div>
             <label style="font-size: 0.85rem; font-weight: 600; display: block; margin-bottom: 0.35rem;">Category</label>
             <input type="text" id="prod-category" class="search-input" style="width: 100%;" placeholder="e.g. Grocery" list="category-list">
@@ -667,7 +681,7 @@
             <input type="number" id="prod-price" class="search-input" style="width: 100%;" step="any" min="0" required placeholder="0.00">
           </div>
         </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1rem;">
+        <div class="form-grid-2">
           <div>
             <label style="font-size: 0.85rem; font-weight: 600; display: block; margin-bottom: 0.35rem;">Quantity *</label>
             <input type="number" id="prod-qty" class="search-input" style="width: 100%;" min="0" step="1" required placeholder="e.g. 20">
@@ -877,6 +891,34 @@
       </form>
     </div>
   </div>
+
+  <!-- Mobile Floating Cart Jump Bar (Billing View) -->
+  <button type="button" class="mobile-cart-bar" id="mobile-cart-bar" onclick="scrollToCartPanel()" style="display: none;">
+    <span id="mobile-cart-bar-text">0 items in cart</span>
+    <strong>Go to Bill &rarr;</strong>
+  </button>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile Navigation">
+    <button type="button" class="mobile-nav-btn owner-only active" data-view="dashboard" onclick="navigateToView('dashboard')">
+      <span class="mobile-nav-label">Home</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-view="billing" onclick="navigateToView('billing')">
+      <span class="mobile-nav-label">Bill</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-view="inventory" onclick="navigateToView('inventory')">
+      <span class="mobile-nav-label">Stock</span>
+    </button>
+    <button type="button" class="mobile-nav-btn owner-only" data-view="sales" onclick="navigateToView('sales')">
+      <span class="mobile-nav-label">Sales</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" id="mobile-nav-more" onclick="toggleMobileSidebar()">
+      <span class="mobile-nav-label">More</span>
+    </button>
+  </nav>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <!-- Main JavaScript App Logic -->
   <script src="app.js"></script>

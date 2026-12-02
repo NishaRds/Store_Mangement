@@ -4,41 +4,28 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>StockFlow - Kirana & Store Management</title>
+  <link rel="icon" type="image/jpeg" href="logo.jpg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="auth.css">
   <!-- Load API configuration first -->
   <script src="config.js"></script>
 </head>
 <body>
 
-  <!-- Top bar with Language Selector, Font Selector, and Theme Toggle -->
+  <!-- Compact Top bar with Language Selector and Theme Toggle -->
   <header class="top-nav">
     <div class="lang-select-wrapper">
-      <span>Language:</span>
       <select id="lang-select" class="lang-select" aria-label="Select language">
         <option value="en">English</option>
-        <option value="kn">ಕನ್ನಡ (Kannada)</option>
-        <option value="hi">हिन्दी (Hindi)</option>
+        <option value="kn">ಕನ್ನಡ</option>
+        <option value="hi">हिन्दी</option>
       </select>
     </div>
-    <div class="lang-select-wrapper">
-      <span>Font:</span>
-      <select id="login-font-select" class="lang-select" aria-label="Select font">
-        <option value="'Plus Jakarta Sans', sans-serif">Plus Jakarta Sans</option>
-        <option value="'Inter', sans-serif">Inter</option>
-        <option value="'Poppins', sans-serif">Poppins</option>
-        <option value="'Outfit', sans-serif">Outfit</option>
-        <option value="'DM Sans', sans-serif">DM Sans</option>
-        <option value="'Space Grotesk', sans-serif">Space Grotesk</option>
-        <option value="'Lora', Georgia, serif">Lora (Serif)</option>
-        <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
-      </select>
-    </div>
-    <div class="lang-select-wrapper" style="cursor: pointer;" id="theme-toggle" title="Toggle Light/Dark Theme">
+    <button type="button" class="lang-select-wrapper theme-pill" id="theme-toggle" title="Toggle Light/Dark Theme">
       <span id="theme-text">Dark Mode</span>
-    </div>
+    </button>
   </header>
 
   <!-- Auth Card Container -->
@@ -46,7 +33,9 @@
     
     <!-- Brand Header -->
     <div class="brand-header">
-      <div class="brand-logo">SF</div>
+      <div class="brand-logo">
+        <img src="logo.jpg" alt="StockFlow Logo" class="brand-logo-img">
+      </div>
       <h1 class="brand-title">StockFlow</h1>
       <p class="brand-subtitle" data-i18n="tagline">Kirana & General Store Management</p>
     </div>
@@ -62,7 +51,7 @@
         <div class="form-group">
           <label for="login-username" class="form-label" data-i18n="usernameOrEmail">Username or Email</label>
           <div class="input-wrapper">
-            <input type="text" id="login-username" class="form-input" required autocomplete="username" data-i18n-ph="phUsernameOrEmail" placeholder="Enter username or email">
+            <input type="text" id="login-username" class="form-input" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" data-i18n-ph="phUsernameOrEmail" placeholder="Enter username or email">
           </div>
         </div>
 
@@ -171,12 +160,12 @@
         <fieldset class="step-pane" id="pane-step-3" style="border:none;">
           <div class="form-group">
             <label for="reg-email" class="form-label" data-i18n="email">Email Address *</label>
-            <input type="email" id="reg-email" class="form-input" required autocomplete="email" data-i18n-ph="phEmail" placeholder="name@example.com">
+            <input type="email" id="reg-email" class="form-input" required autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" data-i18n-ph="phEmail" placeholder="name@example.com">
           </div>
 
           <div class="form-group">
             <label for="reg-username" class="form-label" data-i18n="username">Username (min. 3 characters) *</label>
-            <input type="text" id="reg-username" class="form-input" required autocomplete="username" data-i18n-ph="phUsername" placeholder="Unique username">
+            <input type="text" id="reg-username" class="form-input" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" data-i18n-ph="phUsername" placeholder="Unique username">
           </div>
 
           <div class="form-group">

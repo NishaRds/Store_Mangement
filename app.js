@@ -15,6 +15,31 @@ let sales = [];
 let staffList = [];
 let cart = []; // Current billing invoice items: { id, name, category, price, qty, maxStock, expiry }
 let activeView = 'dashboard';
+let selectedProductIds = new Set();
+let currentFilteredProductIds = [];
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function showToast(message, type = 'success') {
+  const container = document.getElementById('toast-container');
+  if (!container) return;
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.textContent = message;
+  container.appendChild(toast);
+  requestAnimationFrame(() => toast.classList.add('show'));
+  setTimeout(() => {
+    toast.classList.remove('show');
+    setTimeout(() => toast.remove(), 250);
+  }, 2600);
+}
 
 // -------------------------------------------------------------
 // Authentication and Session Initialization
@@ -43,10 +68,9 @@ function checkSession() {
   document.getElementById('header-shop-name').textContent = currentUser.shopName || 'StockFlow Store';
   document.getElementById('dashboard-greeting').textContent = `Welcome back, ${currentUser.ownerName || currentUser.username}!`;
 
-  // Server & Screen Role Enforcement: Staff can ONLY open billing
+  // Server & Screen Role Enforcement: Staff can open billing, inventory, and settings
   if (currentUser.role === 'staff') {
     document.querySelectorAll('.owner-only').forEach(el => el.style.display = 'none');
-    document.getElementById('nav-dashboard').parentElement.style.display = 'none';
     activeView = 'billing';
   }
 
@@ -97,8 +121,43 @@ function logout() {
 // -------------------------------------------------------------
 // Navigation & Views
 // -------------------------------------------------------------
+function toggleMobileSidebar() {
+  const sidebar = document.getElementById('app-sidebar');
+  const backdrop = document.getElementById('sidebar-backdrop');
+  const isOpen = sidebar.classList.toggle('open');
+  if (backdrop) backdrop.classList.toggle('open', isOpen);
+}
+
+function closeMobileSidebar() {
+  const sidebar = document.getElementById('app-sidebar');
+  const backdrop = document.getElementById('sidebar-backdrop');
+  if (sidebar) sidebar.classList.remove('open');
+  if (backdrop) backdrop.classList.remove('open');
+}
+
+function scrollToCartPanel() {
+  const panel = document.getElementById('cart-panel-anchor');
+  if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function updateMobileCartBar() {
+  const bar = document.getElementById('mobile-cart-bar');
+  const textEl = document.getElementById('mobile-cart-bar-text');
+  if (!bar || !textEl) return;
+
+  if (activeView !== 'billing' || cart.length === 0) {
+    bar.style.display = 'none';
+    return;
+  }
+
+  const totalUnits = cart.reduce((sum, i) => sum + i.qty, 0);
+  const grandTotal = cart.reduce((sum, i) => sum + (i.qty * i.price), 0);
+  textEl.textContent = `${cart.length} items (${totalUnits}) · ${formatCurrency(grandTotal)}`;
+  bar.style.display = 'flex';
+}
+
 function navigateToView(viewId) {
-  // Role check: Staff is only permitted to access Billing and Settings
+  // Role check: Staff is permitted to access Billing, Inventory, and Settings
   if (currentUser.role === 'staff' && viewId !== 'billing' && viewId !== 'settings' && viewId !== 'inventory') {
     viewId = 'billing';
   }
@@ -108,6 +167,11 @@ function navigateToView(viewId) {
   // Switch sidebar active state
   document.querySelectorAll('.menu-link').forEach(link => {
     link.classList.toggle('active', link.getAttribute('data-view') === viewId);
+  });
+
+  // Switch mobile bottom nav active state
+  document.querySelectorAll('.mobile-nav-btn[data-view]').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-view') === viewId);
   });
 
   // Switch content view
@@ -135,8 +199,8 @@ function navigateToView(viewId) {
   if (viewId === 'sales') renderSalesTable();
   if (viewId === 'staff') renderStaffTable();
 
-  // Close mobile sidebar if open
-  document.getElementById('app-sidebar').classList.remove('open');
+  updateMobileCartBar();
+  closeMobileSidebar();
 }
 
 // -------------------------------------------------------------
@@ -462,11 +526,61 @@ function renderWeeklySalesChart(dayBuckets) {
 // -------------------------------------------------------------
 // 2. INVENTORY VIEW LOGIC
 // -------------------------------------------------------------
+function updateInventorySelectionUI() {
+  // Remove stale IDs that no longer exist
+  const validIds = new Set(products.map(p => p.id));
+  for (const id of Array.from(selectedProductIds)) {
+    if (!validIds.has(id)) selectedProductIds.delete(id);
+  }
+
+  const deleteSelectedBtn = document.getElementById('btn-delete-selected');
+  if (deleteSelectedBtn) {
+    const count = selectedProductIds.size;
+    deleteSelectedBtn.textContent = `Delete Selected (${count})`;
+    deleteSelectedBtn.disabled = count === 0;
+  }
+
+  const deleteAllBtn = document.getElementById('btn-delete-all');
+  if (deleteAllBtn) {
+    deleteAllBtn.disabled = products.length === 0;
+  }
+
+  const selectAllCb = document.getElementById('inventory-select-all');
+  if (selectAllCb) {
+    if (currentFilteredProductIds.length === 0) {
+      selectAllCb.checked = false;
+      selectAllCb.indeterminate = false;
+    } else {
+      const selectedInView = currentFilteredProductIds.filter(id => selectedProductIds.has(id)).length;
+      selectAllCb.checked = selectedInView === currentFilteredProductIds.length;
+      selectAllCb.indeterminate = selectedInView > 0 && selectedInView < currentFilteredProductIds.length;
+    }
+  }
+}
+
+function toggleProductSelection(id, isChecked) {
+  if (isChecked) {
+    selectedProductIds.add(id);
+  } else {
+    selectedProductIds.delete(id);
+  }
+  updateInventorySelectionUI();
+}
+
+function toggleSelectAllFiltered(isChecked) {
+  currentFilteredProductIds.forEach(id => {
+    if (isChecked) selectedProductIds.add(id);
+    else selectedProductIds.delete(id);
+  });
+  renderInventoryTable();
+}
+
 function renderInventoryTable() {
   const tbody = document.getElementById('inventory-table-tbody');
   const search = (document.getElementById('inventory-search').value || '').toLowerCase().trim();
   const catFilter = document.getElementById('inventory-category-filter').value;
   const stockFilter = document.getElementById('inventory-stock-filter').value;
+  const isOwner = currentUser.role === 'owner';
 
   // Update Category Dropdown options
   updateCategoryDropdown('inventory-category-filter', catFilter);
@@ -491,8 +605,12 @@ function renderInventoryTable() {
     return true;
   });
 
+  currentFilteredProductIds = filtered.map(p => p.id);
+
   if (filtered.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem;">No products match the selected filter.</td></tr>';
+    const colSpan = isOwner ? 8 : 7;
+    tbody.innerHTML = `<tr><td colspan="${colSpan}" style="text-align: center; color: var(--text-muted); padding: 2rem;">No products match the selected filter.</td></tr>`;
+    updateInventorySelectionUI();
     return;
   }
 
@@ -500,35 +618,43 @@ function renderInventoryTable() {
     const isLow = Number(p.qty) <= Number(p.lowLimit || 5);
     const isOut = Number(p.qty) <= 0;
     const isExp = isDateExpired(p.expiry);
+    const isChecked = selectedProductIds.has(p.id);
 
     return `
       <tr>
-        <td style="font-weight: 600;">${p.name}</td>
-        <td><span class="badge badge-info">${p.category || 'General'}</span></td>
-        <td style="font-weight: 700;">${formatCurrency(p.price)}</td>
-        <td>
+        ${isOwner ? `
+          <td class="col-select" data-label="Select">
+            <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleProductSelection('${p.id}', this.checked)" aria-label="Select ${escapeHtml(p.name)}">
+          </td>
+        ` : ''}
+        <td data-label="Product" style="font-weight: 600;">${escapeHtml(p.name)}</td>
+        <td data-label="Category"><span class="badge badge-info">${escapeHtml(p.category || 'General')}</span></td>
+        <td data-label="Price" style="font-weight: 700;">${formatCurrency(p.price)}</td>
+        <td data-label="Stock">
           <span class="badge ${isOut ? 'badge-danger' : (isLow ? 'badge-warning' : 'badge-success')}">
             ${p.qty} units
           </span>
         </td>
-        <td>${p.lowLimit || 5}</td>
-        <td>
+        <td data-label="Low Limit">${p.lowLimit || 5}</td>
+        <td data-label="Expiry">
           ${p.expiry ? `
             <span style="${isExp ? 'color: var(--accent-red); font-weight: 700;' : ''}">
-              ${p.expiry}
+              ${escapeHtml(p.expiry)}
             </span>
           ` : '<span style="color: var(--text-muted);">-</span>'}
         </td>
-        <td>
-          <div style="display: flex; gap: 0.35rem;">
-            ${currentUser.role === 'owner' ? `<button class="btn btn-sm btn-outline" title="Edit" onclick="openEditProductModal('${p.id}')">Edit</button>` : ''}
+        <td data-label="Actions">
+          <div class="table-actions-wrap">
+            ${isOwner ? `<button class="btn btn-sm btn-outline" title="Edit" onclick="openEditProductModal('${p.id}')">Edit</button>` : ''}
             <button class="btn btn-sm btn-outline" title="Restock" onclick="openRestockModal('${p.id}')">Restock</button>
-            ${currentUser.role === 'owner' ? `<button class="btn btn-sm btn-danger" title="Delete" onclick="deleteProduct('${p.id}')">Delete</button>` : ''}
+            ${isOwner ? `<button class="btn btn-sm btn-danger" title="Delete" onclick="deleteProduct('${p.id}')">Delete</button>` : ''}
           </div>
         </td>
       </tr>
     `;
   }).join('');
+
+  updateInventorySelectionUI();
 }
 
 function updateCategoryDropdown(selectId, currentValue = 'ALL') {
@@ -587,8 +713,112 @@ async function deleteProduct(id) {
   if (!confirm(`Are you sure you want to delete "${prod.name}" from inventory?`)) return;
 
   products = products.filter(p => p.id !== id);
+  selectedProductIds.delete(id);
   await syncProductsToBackend();
   renderInventoryTable();
+  showToast(`Deleted "${prod.name}"`, 'success');
+}
+
+async function deleteSelectedProducts() {
+  if (currentUser.role !== 'owner') return;
+  const count = selectedProductIds.size;
+  if (count === 0) return;
+
+  if (!confirm(`Delete ${count} selected item(s) from inventory? This cannot be undone.`)) return;
+
+  products = products.filter(p => !selectedProductIds.has(p.id));
+  selectedProductIds.clear();
+  await syncProductsToBackend();
+  renderInventoryTable();
+  showToast(`Deleted ${count} selected item(s)`, 'success');
+}
+
+async function deleteAllProducts() {
+  if (currentUser.role !== 'owner') return;
+  if (products.length === 0) {
+    alert('Inventory is already empty.');
+    return;
+  }
+
+  const count = products.length;
+  if (!confirm(`Delete ALL ${count} items from your inventory?\n\nTip: You can click "Export CSV" first to keep a backup.`)) return;
+
+  products = [];
+  selectedProductIds.clear();
+  await syncProductsToBackend();
+  renderInventoryTable();
+  showToast(`Cleared all ${count} inventory items`, 'success');
+}
+
+// Export Inventory to CSV (compatible with Import CSV format)
+function exportInventoryToCsv() {
+  if (products.length === 0) {
+    alert('No inventory items to export.');
+    return;
+  }
+
+  let csvContent = 'Name,Category,Price,Quantity,Low Stock Limit,Expiry Date\n';
+  products.forEach(p => {
+    const csvCell = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const row = [
+      csvCell(p.name),
+      csvCell(p.category || 'General'),
+      Number(p.price || 0),
+      Number(p.qty || 0),
+      Number(p.lowLimit !== undefined ? p.lowLimit : 5),
+      csvCell(p.expiry || '')
+    ];
+    csvContent += row.join(',') + '\n';
+  });
+
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `StockFlow_Inventory_${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+  showToast(`Exported ${products.length} items to CSV`, 'success');
+}
+
+function parseCsvLine(line) {
+  const result = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
+function normalizeExpiryForImport(raw) {
+  if (!raw) return '';
+  const str = String(raw).trim();
+  if (!str) return '';
+  // dd-mm-yyyy or dd/mm/yyyy
+  let m = str.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/);
+  if (m) {
+    return `${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}-${m[3]}`;
+  }
+  // yyyy-mm-dd or yyyy/mm/dd
+  m = str.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/);
+  if (m) {
+    return `${m[3].padStart(2, '0')}-${m[2].padStart(2, '0')}-${m[1]}`;
+  }
+  return str;
 }
 
 // CSV Import Logic: columns: Name, Category, Price, Quantity, Low Stock Limit, Expiry Date
@@ -597,29 +827,35 @@ async function handleCsvImport(file) {
   const reader = new FileReader();
   reader.onload = async (e) => {
     try {
-      const text = e.target.result;
+      const text = String(e.target.result || '').replace(/^\uFEFF/, '');
       const lines = text.split(/\r?\n/).filter(line => line.trim().length > 0);
-      if (lines.length < 2) {
-        alert('CSV file appears to be empty or has no data rows');
+      if (lines.length < 1) {
+        alert('CSV file appears to be empty.');
         return;
       }
 
-      // Parse header line
-      const header = lines[0].split(',').map(h => h.trim().toLowerCase());
-      
+      const firstRow = parseCsvLine(lines[0]).map(h => h.toLowerCase());
+      const hasHeader = firstRow[0] === 'name' || firstRow[0] === 'product name' || firstRow.includes('price') || firstRow.includes('quantity');
+      const startIndex = hasHeader ? 1 : 0;
+
+      if (lines.length <= startIndex) {
+        alert('CSV file has no product data rows.');
+        return;
+      }
+
       let addedCount = 0;
       let updatedExpiryCount = 0;
 
-      for (let i = 1; i < lines.length; i++) {
-        const row = lines[i].split(',').map(c => c.trim());
-        if (row.length < 4) continue;
+      for (let i = startIndex; i < lines.length; i++) {
+        const row = parseCsvLine(lines[i]);
+        if (row.length < 4 || !row[0]) continue;
 
         const name = row[0];
         const category = row[1] || 'General';
-        const price = parseFloat(row[2]) || 0;
-        const qty = parseInt(row[3], 10) || 0;
-        const lowLimit = parseInt(row[4], 10) || 5;
-        const expiry = row[5] || '';
+        const price = Math.max(0, parseFloat(row[2]) || 0);
+        const qty = Math.max(0, parseInt(row[3], 10) || 0);
+        const lowLimit = Math.max(0, parseInt(row[4], 10) || 5);
+        const expiry = normalizeExpiryForImport(row[5] || '');
 
         // Check if product already exists by name (case-insensitive)
         const existing = products.find(p => p.name.toLowerCase() === name.toLowerCase());
@@ -633,7 +869,7 @@ async function handleCsvImport(file) {
         } else {
           // Add new product
           products.push({
-            id: 'p_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+            id: 'p_' + Date.now() + '_' + i + '_' + Math.floor(Math.random() * 1000),
             shopId: currentUser.shopId,
             name,
             category,
@@ -742,6 +978,7 @@ function addToCart(productId) {
   }
 
   renderCart();
+  showToast(`Added "${prod.name}"`, 'success');
 }
 
 function updateCartQty(productId, newQty) {
@@ -763,16 +1000,19 @@ function updateCartQty(productId, newQty) {
   }
 
   renderCart();
+  showToast(`Added "${prod.name}"`, 'success');
 }
 
 function removeFromCart(productId) {
   cart = cart.filter(i => i.id !== productId);
   renderCart();
+  showToast(`Added "${prod.name}"`, 'success');
 }
 
 function clearCart() {
   cart = [];
   renderCart();
+  showToast(`Added "${prod.name}"`, 'success');
 }
 
 function renderCart() {
@@ -786,6 +1026,7 @@ function renderCart() {
     document.getElementById('bill-items-count').textContent = '0 items (0 units)';
     document.getElementById('bill-grand-total').textContent = '₹0.00';
     updatePartialPaymentDisplay(0);
+    updateMobileCartBar();
     return;
   }
 
@@ -830,6 +1071,7 @@ function renderCart() {
   document.getElementById('bill-grand-total').textContent = formatCurrency(grandTotal);
 
   updatePartialPaymentDisplay(grandTotal);
+  updateMobileCartBar();
 }
 
 function updatePartialPaymentDisplay(grandTotal) {
@@ -1100,26 +1342,26 @@ function renderCustomersTable() {
 
   tbody.innerHTML = list.map(c => `
     <tr>
-      <td style="font-weight: 600;">${c.name}</td>
-      <td>${c.phone || '-'}</td>
-      <td>${c.totalBills}</td>
-      <td style="font-weight: 700;">${formatCurrency(c.totalBilled)}</td>
-      <td style="color: var(--primary-green); font-weight: 700;">${formatCurrency(c.totalPaid)}</td>
-      <td style="${c.pending > 0.05 ? 'color: var(--accent-red); font-weight: 800;' : ''}">
+      <td data-label="Customer" style="font-weight: 600;">${escapeHtml(c.name)}</td>
+      <td data-label="Phone">${escapeHtml(c.phone || '-')}</td>
+      <td data-label="Bills">${c.totalBills}</td>
+      <td data-label="Billed" style="font-weight: 700;">${formatCurrency(c.totalBilled)}</td>
+      <td data-label="Paid" style="color: var(--primary-green); font-weight: 700;">${formatCurrency(c.totalPaid)}</td>
+      <td data-label="Pending Udhaar" style="${c.pending > 0.05 ? 'color: var(--accent-red); font-weight: 800;' : ''}">
         ${formatCurrency(c.pending)}
       </td>
-      <td>
-        <div style="display: flex; gap: 0.35rem;">
+      <td data-label="Actions">
+        <div class="table-actions-wrap">
           ${c.pending > 0.05 ? `
-            <button class="btn btn-sm btn-orange" onclick="openReceivePaymentModal('${c.id}', '${c.name}', ${c.pending})">
+            <button class="btn btn-sm btn-orange" onclick="openReceivePaymentModal('${escapeHtml(c.id)}', '${escapeHtml(c.name)}', ${c.pending})">
               Receive Payment
             </button>
           ` : ''}
-          <button class="btn btn-sm btn-outline" onclick="openCustomerHistoryModal('${c.id}', '${c.name}')">
+          <button class="btn btn-sm btn-outline" onclick="openCustomerHistoryModal('${escapeHtml(c.id)}', '${escapeHtml(c.name)}')">
             History
           </button>
           ${customers.some(x => x.id === c.id) ? `
-            <button class="btn btn-sm btn-danger" onclick="deleteCustomer('${c.id}')">
+            <button class="btn btn-sm btn-danger" onclick="deleteCustomer('${escapeHtml(c.id)}')">
               Delete
             </button>
           ` : ''}
@@ -1276,16 +1518,16 @@ function renderSalesTable() {
 
     return `
       <tr>
-        <td style="font-weight: 700;">#${s.id}</td>
-        <td>${dtFormatted}</td>
-        <td>${s.customerName || 'Walk-in'}</td>
-        <td>${items.length} items (${itemCount} units)</td>
-        <td style="font-weight: 700;">${formatCurrency(s.total)}</td>
-        <td style="color: var(--primary-green); font-weight: 700;">${formatCurrency(s.paid)}</td>
-        <td style="${balance > 0 ? 'color: var(--accent-red); font-weight: 700;' : ''}">${formatCurrency(balance)}</td>
-        <td><span class="badge badge-info">${s.staff || 'Staff'}</span></td>
-        <td>
-          <div style="display: flex; gap: 0.35rem;">
+        <td data-label="Bill ID" style="font-weight: 700;">#${escapeHtml(s.id)}</td>
+        <td data-label="Date & Time">${dtFormatted}</td>
+        <td data-label="Customer">${escapeHtml(s.customerName || 'Walk-in')}</td>
+        <td data-label="Items">${items.length} items (${itemCount} units)</td>
+        <td data-label="Total" style="font-weight: 700;">${formatCurrency(s.total)}</td>
+        <td data-label="Paid" style="color: var(--primary-green); font-weight: 700;">${formatCurrency(s.paid)}</td>
+        <td data-label="Udhaar" style="${balance > 0 ? 'color: var(--accent-red); font-weight: 700;' : ''}">${formatCurrency(balance)}</td>
+        <td data-label="Billed By"><span class="badge badge-info">${escapeHtml(s.staff || 'Staff')}</span></td>
+        <td data-label="Actions">
+          <div class="table-actions-wrap">
             <button class="btn btn-sm btn-outline" onclick="showReceipt(sales.find(x => x.id === '${s.id}'))">
               Receipt
             </button>
@@ -1473,12 +1715,12 @@ function renderStaffTable() {
 
   tbody.innerHTML = staffList.map(s => `
     <tr>
-      <td style="font-weight: 600;">${s.name}</td>
-      <td><code>${s.username}</code></td>
-      <td>${s.phone || '-'}</td>
-      <td><span class="badge badge-info">Billing Staff</span></td>
-      <td>
-        <button class="btn btn-sm btn-danger" onclick="removeStaffMember(${s.id}, '${s.name}')">
+      <td data-label="Name" style="font-weight: 600;">${escapeHtml(s.name)}</td>
+      <td data-label="Username"><code>${escapeHtml(s.username)}</code></td>
+      <td data-label="Phone">${escapeHtml(s.phone || '-')}</td>
+      <td data-label="Role"><span class="badge badge-info">Billing Staff</span></td>
+      <td data-label="Actions">
+        <button class="btn btn-sm btn-danger" onclick="removeStaffMember(${s.id}, '${escapeHtml(s.name)}')">
           Remove (Block)
         </button>
       </td>
@@ -1557,10 +1799,12 @@ document.addEventListener('DOMContentLoaded', () => {
   loadSettings();
   loadAllData();
 
-  // Mobile sidebar toggle
-  document.getElementById('sidebar-toggle').addEventListener('click', () => {
-    document.getElementById('app-sidebar').classList.toggle('open');
-  });
+  // Mobile sidebar toggle & backdrop close
+  document.getElementById('sidebar-toggle').addEventListener('click', toggleMobileSidebar);
+  const backdrop = document.getElementById('sidebar-backdrop');
+  if (backdrop) {
+    backdrop.addEventListener('click', closeMobileSidebar);
+  }
 
   // Logout
   document.getElementById('btn-logout').addEventListener('click', logout);
@@ -1603,6 +1847,21 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  // Inventory Export CSV & Bulk/All Delete
+  const btnExportInv = document.getElementById('btn-export-inventory-csv');
+  if (btnExportInv) btnExportInv.addEventListener('click', exportInventoryToCsv);
+
+  const cbSelectAll = document.getElementById('inventory-select-all');
+  if (cbSelectAll) {
+    cbSelectAll.addEventListener('change', (e) => toggleSelectAllFiltered(e.target.checked));
+  }
+
+  const btnDeleteSelected = document.getElementById('btn-delete-selected');
+  if (btnDeleteSelected) btnDeleteSelected.addEventListener('click', deleteSelectedProducts);
+
+  const btnDeleteAll = document.getElementById('btn-delete-all');
+  if (btnDeleteAll) btnDeleteAll.addEventListener('click', deleteAllProducts);
+
   // Product Form Save (Add / Edit)
   document.getElementById('form-product').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1612,7 +1871,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const price = parseFloat(document.getElementById('prod-price').value) || 0;
     const qty = parseInt(document.getElementById('prod-qty').value, 10) || 0;
     const lowLimit = parseInt(document.getElementById('prod-lowLimit').value, 10) || 5;
-    const expiry = document.getElementById('prod-expiry').value.trim();
+    const expiry = normalizeExpiryForImport(document.getElementById('prod-expiry').value.trim());
 
     if (!name) {
       alert('Product name is required');
@@ -1654,7 +1913,7 @@ document.addEventListener('DOMContentLoaded', () => {
     e.preventDefault();
     const id = document.getElementById('quick-prod-id').value;
     const addQty = parseInt(document.getElementById('quick-add-qty').value, 10) || 0;
-    const expiry = document.getElementById('quick-expiry').value.trim();
+    const expiry = normalizeExpiryForImport(document.getElementById('quick-expiry').value.trim());
 
     const p = products.find(item => item.id === id);
     if (p) {
